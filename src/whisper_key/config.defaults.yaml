@@ -13,7 +13,14 @@ whisper: # Whisper AI Model Settings
     # - faster_whisper (default): CTranslate2-based, GPU-friendly, mature
     # - whisper_cpp: opt-in via `pip install whisper-local[whispercpp]`.
     #   Better Apple Silicon perf, GGUF model format, lower memory.
+    # - openai_remote: send WAV audio to a trusted OpenAI-compatible bridge.
+    #   No local Whisper model or GPU onboarding. Transcribe only (not translate).
     backend: faster_whisper
+
+    # openai_remote only: origin or /v1 API base; whisper.model is sent as model.
+    # Audio/prompts leave this app. Keep bridge credentials on the bridge.
+    base_url: http://127.0.0.1:8178
+    timeout: 120  # HTTP timeout in seconds
 
     # Model selection
     # See "models" below for more information

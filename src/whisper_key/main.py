@@ -161,8 +161,22 @@ def setup_streaming(streaming_config, model_registry):
     )
 
 def setup_whisper_engine(whisper_config, vad_manager, model_registry, log_transcriptions=False, config_manager=None):
-    from .whisper_engine import WhisperEngine
     backend = whisper_config.get('backend', 'faster_whisper')
+    if backend == 'openai_remote':
+        from .whisper_engine_remote import WhisperEngineRemote
+        return WhisperEngineRemote(
+            model_key=whisper_config['model'],
+            base_url=whisper_config.get('base_url', 'http://127.0.0.1:8178'),
+            timeout=whisper_config.get('timeout', 120),
+            language=whisper_config.get('language', 'auto'),
+            initial_prompt=whisper_config.get('initial_prompt', ''),
+            hotwords=whisper_config.get('hotwords', []),
+            task=whisper_config.get('task', 'transcribe'),
+            vad_manager=vad_manager,
+            log_transcriptions=log_transcriptions,
+            languages=whisper_config.get('languages'),
+        )
+    from .whisper_engine import WhisperEngine
 
     if backend == 'whisper_cpp':
         from .whisper_engine_cpp import WhisperEngineCpp
@@ -252,6 +266,8 @@ def setup_system_tray(tray_config, config_manager, state_manager, model_registry
     )
 
 def run_gpu_onboarding(config_manager, whisper_config):
+    if whisper_config.get('backend') == 'openai_remote':
+        return whisper_config
     gpu_status = config_manager.config.get('onboarding', {}).get('gpu', 'pending')
     if gpu_status != 'pending':
         return whisper_config

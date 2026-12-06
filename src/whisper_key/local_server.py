@@ -71,12 +71,25 @@ def run_server(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> int:
 # (server requests are bounded by the uploaded file, not silence).
 def _build_engine():
     from .config_manager import ConfigManager
+
+    cm = ConfigManager(quiet=True)
+    whisper_cfg = cm.get_whisper_config()
+    if whisper_cfg.get('backend') == 'openai_remote':
+        from .whisper_engine_remote import WhisperEngineRemote
+        return WhisperEngineRemote(
+            model_key=whisper_cfg['model'],
+            base_url=whisper_cfg.get('base_url', 'http://127.0.0.1:8178'),
+            timeout=whisper_cfg.get('timeout', 120),
+            language=whisper_cfg.get('language', 'auto'),
+            initial_prompt=whisper_cfg.get('initial_prompt', ''),
+            hotwords=whisper_cfg.get('hotwords', []),
+            task=whisper_cfg.get('task', 'transcribe'),
+            languages=whisper_cfg.get('languages'),
+        )
     from .model_registry import ModelRegistry
     from .voice_activity_detection import VadManager
     from .whisper_engine import WhisperEngine
 
-    cm = ConfigManager(quiet=True)
-    whisper_cfg = cm.get_whisper_config()
     vad_cfg = cm.get_vad_config()
     registry = ModelRegistry(
         whisper_models_config=whisper_cfg.get('models', {}),

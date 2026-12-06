@@ -1,3 +1,10 @@
+> **GPU bridge fork (based on v0.24.1):** This fork adds an `openai_remote`
+> transcription backend. Install this source version and follow
+> [Remote bridge setup](docs/remote-backend.md). The upstream downloads and PyPI
+> package linked below do **not** include this change. Remote mode sends audio
+> through your configured bridge/server; it is not offline. No credentials,
+> user settings, recordings, or model files are included in this fork.
+
 <div align="center">
 
 # Whisper Local
