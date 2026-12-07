@@ -8,6 +8,12 @@
 # Windows: %APPDATA%\whisperkey\user_settings.yaml
 # macOS: ~/.whisperkey/user_settings.yaml
 
+# Mini keyboard integration is opt-in. No file contents or receipts live here.
+mini_keyboard:
+    mapping_path: ''  # Choose your existing CH57x YAML in Settings.
+    tool_path: ''     # Blank uses the bundled Windows CLI; optional absolute .exe override.
+    labels: {}       # Optional raw-chord → friendly-label annotations, not device mappings.
+
 # Bundled child process; credentials belong in Windows Credential Manager, NEVER YAML.
 bridge:
     enabled: false

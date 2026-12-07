@@ -31,6 +31,7 @@ Open-source project maintained as `drajb/whisper-local` by Rohit Burani. Interna
 | **Log Bundler** | `bundle_logs.py` | `--bundle-logs` redacted diagnostic zip for bug reports | zipfile, re |
 | **Local API Server** | `local_server.py` | `--serve` OpenAI-compatible Whisper HTTP endpoint | http.server |
 | **Settings GUI** | `settings_ui.py` | `--settings` Tkinter settings editor with search | tkinter |
+| **Mini Keyboard** | `mini_keyboard.py`, `mini_keyboard_service.py`, `mini_keyboard_cli.py`, `mini_keyboard_ui.py` | Live oriented CH57x reference, explicit snapshot validate/upload and local receipts; [guide](mini-keyboard.md) | tkinter, ruamel.yaml, subprocess |
 | **Transcript History** | `history_window.py` + `transcript_log.py` | `--history` searchable journal of past transcriptions | tkinter, json |
 | **Hotkey Cheat Sheet** | `cheat_sheet.py` | Window listing currently configured hotkeys | tkinter |
 | **Window Launcher** | `window_launcher.py` | Opens Tk windows in a child process where Tk needs the main thread (macOS) | subprocess, json |

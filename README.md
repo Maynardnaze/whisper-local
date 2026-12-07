@@ -5,6 +5,11 @@
 > through your configured bridge/server; it is not offline. No credentials,
 > user settings, recordings, or model files are included in this fork.
 
+> **Mini keyboard integration:** Settings → Mini Keyboard, tray → Mini keyboard,
+> or `whisper-local --mini-keyboard` opens a live CH57x mapping reference with
+> bundled CLI validation and explicitly confirmed full-layer upload. No automatic
+> uploads or hardware readback. See [Mini keyboard guide](docs/mini-keyboard.md).
+
 <div align="center">
 
 # Whisper Local

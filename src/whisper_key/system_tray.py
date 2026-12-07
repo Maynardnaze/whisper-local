@@ -308,6 +308,7 @@ class SystemTray:
             menu_items.extend(self._bridge_menu_items())
             menu_items += [
                 pystray.MenuItem("Settings...", self._open_settings_window),
+                pystray.MenuItem("Mini keyboard...", self._open_mini_keyboard),
                 pystray.MenuItem("Hotkey cheat sheet...", self._open_cheat_sheet),
                 pystray.MenuItem("Transcript history...", self._open_history_window),
                 pystray.MenuItem("Retry last dictation", self._retry_last_dictation,
@@ -570,6 +571,9 @@ class SystemTray:
 
     def _open_settings_window(self, icon=None, item=None):
         self._run_module_in_window('--settings', windowless=True)
+
+    def _open_mini_keyboard(self, icon=None, item=None):
+        self._run_module_in_window('--mini-keyboard', windowless=True)
 
     def _open_history_window(self, icon=None, item=None):
         self._run_module_in_window('--history', windowless=True)

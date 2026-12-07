@@ -106,6 +106,7 @@ def run_settings_window():
     _build_processing_tab(nb, cm, vars_, row_index)
     _build_audio_tab(nb, cm, vars_, row_index)
     _build_hotkeys_tab(nb, cm, vars_, row_index)
+    _build_mini_keyboard_tab(nb, cm, vars_, row_index)
     _build_postprocess_tab(nb, cm, vars_, row_index)
 
     sep = tk.Frame(root, bg=SEP, height=1)
@@ -390,6 +391,55 @@ def _v(cfg, *path, default=''):
             return default
         obj = obj.get(k, default)
     return obj if obj is not None else default
+
+
+def open_mini_keyboard():
+    import os
+    import subprocess
+    from .utils import build_relaunch_command
+    subprocess.Popen(build_relaunch_command() + ['--mini-keyboard'], shell=False,
+                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+
+
+def _build_mini_keyboard_tab(nb, cm, vars_, row_index):
+    import tkinter as tk
+    from tkinter import filedialog, messagebox
+    tab = _frame(nb, 'Mini Keyboard', row_index)
+    for key, label, kind in (('mapping_path', 'CH57x mapping YAML', 'mapping'),
+                             ('tool_path', 'External tool (optional)', 'tool')):
+        var = tk.StringVar(master=nb, value=_v(cm.config, 'mini_keyboard', key))
+        vars_['mini_keyboard.' + key] = var
+        def field(parent, var=var, kind=kind):
+            frame = tk.Frame(parent, bg=BG)
+            _entry(frame, var).pack(side='left', fill='x', expand=True)
+            def browse():
+                chosen = filedialog.askopenfilename(parent=nb, title='Choose CH57x ' + kind,
+                    filetypes=[('YAML mapping', '*.yaml *.yml'), ('All files', '*.*')] if kind == 'mapping'
+                    else [('Executable', '*.exe')])
+                if chosen:
+                    var.set(chosen)
+            tk.Button(frame, text='Browse…', command=browse).pack(side='right')
+            return frame
+        _row(tab, 'mini_keyboard.' + key, label, field, row_index)
+    def save_open():
+        try:
+            from .mini_keyboard_cli import Tool
+            Tool(vars_['mini_keyboard.tool_path'].get())  # validates override shape; never runs CLI
+            for key in ('mapping_path', 'tool_path'):
+                cm.update_user_setting('mini_keyboard', key, vars_['mini_keyboard.' + key].get())
+            open_mini_keyboard()
+        except Exception as exc:
+            messagebox.showerror('Mini keyboard', str(exc), parent=nb)
+    tk.Button(tab['inner'], text='Save paths & open live sheet', command=save_open).pack(pady=8)
+    _footnote(tab, 'Blank tool path uses the bundled, hash-checked CH57x v1.7.0 CLI. '
+              'An external override executes your chosen program. No runtime downloads.\n'
+              'This button saves only these two paths; other edits still require Save. '
+              'Close/reopen an existing sheet after changing paths.\n'
+              'The sheet follows file edits, including atomic saves. Validate is safe; '
+              'Upload requires explicit confirmation and overwrites ALL layers. '
+              'No upload runs on save, startup or reconnect.\n'
+              'Optional mini_keyboard.labels annotations belong in user settings, not the hardware YAML. '
+              'F13 is user-configurable; labels do not verify a running helper.')
 
 
 def _build_general_tab(nb, cm, vars_, row_index):

@@ -1,0 +1,12 @@
+{
+  "name": "ch57x-keyboard-tool",
+  "upstream": "https://github.com/kriomant/ch57x-keyboard-tool",
+  "version": "1.7.0",
+  "license": "MIT",
+  "platform": "windows-x86_64",
+  "asset_url": "https://github.com/kriomant/ch57x-keyboard-tool/releases/download/v1.7.0/ch57x-keyboard-tool-x86_64-pc-windows-msvc.zip",
+  "archive_sha256": "3478e427fd4d60aade3e7b04216d2064ff07953bd69082a13ddb1fb62e188e4e",
+  "executable_sha256": "2375b74b6010aeb331b54f899c3c35a6121242dce0cdbfcca533163bd3a3bd36",
+  "executable_path": "windows/ch57x-keyboard-tool.exe",
+  "verification": "Archive SHA256 matched GitHub release asset digest before extraction."
+}

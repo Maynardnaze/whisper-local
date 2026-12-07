@@ -415,6 +415,7 @@ def main():
     parser.add_argument('--remove-word', metavar='WORD', help='Remove a word from your hotwords dictionary')
     parser.add_argument('--list-dictionary', action='store_true', help='Show all words in your hotwords dictionary')
     parser.add_argument('--settings', action='store_true', help='Open the settings window')
+    parser.add_argument('--mini-keyboard', action='store_true', help='Open the live mini keyboard mapping sheet (no automatic upload)')
     parser.add_argument('--history', action='store_true', help='Browse transcript history')
     # Internal: how window_launcher opens a Tk window in its own process where Tk
     # must own the main thread (macOS). Not meant to be typed by users.
@@ -510,6 +511,11 @@ def main():
     if args.window:
         from .window_launcher import run_window
         sys.exit(run_window(args.window, sys.stdin))
+
+    if args.mini_keyboard:
+        from .mini_keyboard_ui import run_window
+        run_window()
+        sys.exit(0)
 
     if args.settings:
         from .settings_ui import run_settings_window
