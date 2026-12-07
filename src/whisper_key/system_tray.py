@@ -25,6 +25,7 @@ except ImportError:
     Image = None
 
 if TYPE_CHECKING:
+    from .bridge_manager import BridgeManager
     from .state_manager import StateManager
     from .config_manager import ConfigManager
 
@@ -43,6 +44,7 @@ class SystemTray:
         self.console_config = console_config or {}
         self.logger = logging.getLogger(__name__)
                
+        self.bridge_manager: Optional['BridgeManager'] = None
         self.icon = None  # pystray object, holds menu, state, etc.
         self.is_running = False
         self.current_state = "idle"
@@ -303,6 +305,7 @@ class SystemTray:
                 menu_items.append(pystray.Menu.SEPARATOR)
 
             from . import autostart
+            menu_items.extend(self._bridge_menu_items())
             menu_items += [
                 pystray.MenuItem("Settings...", self._open_settings_window),
                 pystray.MenuItem("Hotkey cheat sheet...", self._open_cheat_sheet),
@@ -401,6 +404,35 @@ class SystemTray:
         except Exception as e:
             self.logger.error(f"Error in _create_menu: {e}")
             raise
+
+    def _bridge_menu_items(self):
+        if not self.config_manager or self.config_manager.config.get('whisper', {}).get('backend') != 'openai_remote':
+            return []
+        manager = self.bridge_manager
+        items = [pystray.MenuItem(
+            lambda item: 'Remote: ' + (manager.status if manager else 'Unknown/checking (externally managed)'),
+            None, enabled=False)]
+        def make_action(action):
+            def invoke(icon, item):
+                self._bridge_action(action)
+            return invoke
+        items.append(pystray.MenuItem('Test connection', make_action('check')))
+        if manager:
+            for label, action in [('Start bridge', 'start'), ('Stop owned bridge', 'stop'), ('Restart bridge', 'restart'), ('Bridge diagnostics', 'check')]:
+                items.append(pystray.MenuItem(label, make_action(action)))
+        return items
+
+    def _bridge_action(self, action):
+        if self.bridge_manager:
+            def completed(message):
+                self.refresh_menu()
+                self.notify(message)
+            self.bridge_manager.dispatch(action, completed)
+        elif self.config_manager and self.config_manager.config.get('whisper', {}).get('backend') == 'openai_remote':
+            import threading
+            from .bridge_manager import probe_connection
+            url = self.config_manager.config['whisper'].get('base_url', 'http://127.0.0.1:8178')
+            threading.Thread(target=lambda: self.notify(probe_connection(url).message), daemon=True).start()
 
     def _open_config_folder(self, icon=None, item=None):
         try:
@@ -505,17 +537,27 @@ class SystemTray:
     # python.exe to open. Extra CLI args are carried over so a restart keeps
     # flags like --test.
     def _restart_application_from_tray(self, icon=None, item=None):
+        if not getattr(self, 'bridge_manager', None):
+            return self._restart_application_worker()
+        import threading
+        threading.Thread(target=self._restart_application_worker, daemon=True).start()
+
+    def _restart_application_worker(self):
         import subprocess
         import sys
         from .utils import build_relaunch_command
         try:
             command = build_relaunch_command() + sys.argv[1:]
             self.logger.info(f"Restarting via: {command}")
+            if getattr(self, 'bridge_manager', None):
+                self.bridge_manager.stop()
             subprocess.Popen(command)
         except Exception as e:
             # Only quit if the relaunch actually spawned — a failed restart
             # must not leave the user with no app at all.
             self.logger.error(f"Restart failed to relaunch: {e}")
+            if getattr(self, 'bridge_manager', None):
+                self.bridge_manager.dispatch('start')
             self.notify("Restart failed — please relaunch manually.")
             return
         os.kill(os.getpid(), signal.SIGINT)

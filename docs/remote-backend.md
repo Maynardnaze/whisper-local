@@ -1,5 +1,8 @@
 # Remote bridge backend
 
+See [Bundled bridge deployment and secure storage](integrated-bridge.md) for the
+integrated lifecycle, settings/tray controls, migration and acceptance checklist.
+
 ## Install this fork on Windows
 
 The upstream release executable and PyPI package do not contain this backend.
@@ -15,9 +18,10 @@ uv pip install --python .venv/Scripts/python.exe -e .
 Back up `%APPDATA%\whisperkey\user_settings.yaml`, then merge the example below
 into it. Preserve any existing microphone/hotkey settings. Keep
 `streaming.streaming_enabled: false` and `streaming.deliver_to_cursor: false`
-for remote-only transcription. An existing bridge must be running at the
-configured URL; this fork does not bundle or provision the GPU server/bridge.
-Keep Cloudflare/service-token credentials only in the bridge's private config.
+for remote-only transcription. This fork now bundles a separately managed bridge
+child (opt in with `bridge.enabled: true`); it does not provision the GPU server.
+Use Windows Credential Manager for CF Access credentials; never put them in YAML.
+The private legacy AppData JSON is a read-only compatibility fallback.
 
 Launch with `Start Whisper Local Bridge.cmd` or:
 
@@ -62,10 +66,9 @@ language/task/prompt changes use the engine's existing mutable attributes.
 The startup GPU-onboarding prompt is skipped for this backend. No local Whisper
 model is instantiated, warmed up, downloaded or used as an error fallback.
 The normal app still imports its existing registry/platform/local engine type
-modules; this is not a lean-dependency build. Existing optional local streaming
-and VAD are separate features and remain unchanged. Leave streaming disabled for
-remote-only transcription (especially `streaming.deliver_to_cursor`, which can
-bypass the final transcription backend).
+modules; this is not a lean-dependency build. VAD remains a separate local feature.
+Streaming is forcibly disabled before initialization in remote mode, preventing
+`streaming.deliver_to_cursor` from bypassing the remote backend.
 
 ## Limits
 
@@ -85,8 +88,8 @@ bypass the final transcription backend).
   `None` with `last_error`, as expected by the app's failure pipeline. There are
   no automatic retries or local fallbacks.
 - Backend/base URL/timeout changes require restart, consistent with the settings
-  window's normal configuration behavior. These new settings are YAML-configured;
-  existing GUI model/language/prompt controls remain unchanged.
+  window's normal configuration behavior. Processing / Bridge settings are now
+  available in the GUI, including secure credential saving and connection testing.
 
 ## Verification
 

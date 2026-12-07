@@ -152,6 +152,34 @@ def setup_vad(vad_config):
         vad_silence_timeout_seconds=vad_config['vad_silence_timeout_seconds']
     )
 
+def prepare_remote_runtime(config_manager, streaming_config, start=True):
+    """Remote never initializes a streaming/local model; bridge failures are nonfatal."""
+    cfg = config_manager.config
+    if cfg.get('whisper', {}).get('backend') != 'openai_remote':
+        return None
+    if streaming_config.get('streaming_enabled'):
+        import warnings
+        warnings.warn('Streaming disabled for remote processing; audio is sent only to the remote bridge', UserWarning)
+    streaming_config['streaming_enabled'] = False
+    bridge = cfg.get('bridge') or {}
+    if not bridge.get('enabled', False):
+        return None
+    from .bridge_manager import BridgeManager
+    from urllib.parse import urlsplit
+    manager = BridgeManager(bridge)
+    try:
+        base = urlsplit(cfg['whisper'].get('base_url', 'http://127.0.0.1:8178'))
+        if (base.scheme != 'http' or base.hostname != '127.0.0.1' or base.port != manager.options.port
+                or base.username or base.password or base.query or base.fragment
+                or base.path not in ('', '/', '/v1', '/v1/')):
+            raise ValueError()
+    except ValueError:
+        raise ValueError('Managed bridge requires http://127.0.0.1:<bridge port> as remote base URL') from None
+    if start:
+        manager.dispatch('start')
+    return manager
+
+
 def setup_streaming(streaming_config, model_registry):
     from .streaming_manager import StreamingManager
     return StreamingManager(
@@ -255,15 +283,19 @@ def setup_voice_commands(voice_commands_config, clipboard_manager, log_transcrip
         ollama_config_provider=provider,
     )
 
-def setup_system_tray(tray_config, config_manager, state_manager, model_registry, console_config=None):
+def setup_system_tray(tray_config, config_manager, state_manager, model_registry, console_config=None, bridge_manager=None):
     from .system_tray import SystemTray
-    return SystemTray(
+    tray = SystemTray(
         state_manager=state_manager,
         tray_config=tray_config,
         config_manager=config_manager,
         model_registry=model_registry,
         console_config=console_config
     )
+    tray.bridge_manager = bridge_manager
+    if bridge_manager:
+        bridge_manager.dispatch('start', lambda message: tray.refresh_menu())
+    return tray
 
 def run_gpu_onboarding(config_manager, whisper_config):
     if whisper_config.get('backend') == 'openai_remote':
@@ -329,7 +361,7 @@ def _int_setting(value, default: int) -> int:
     except (TypeError, ValueError):
         return default
 
-def shutdown_app(hotkey_listener, state_manager, logger: logging.Logger):
+def shutdown_app(hotkey_listener, state_manager, logger: logging.Logger, bridge_manager=None):
     try:
         if hotkey_listener and hotkey_listener.is_active():
             logger.info("Stopping hotkey listener...")
@@ -337,8 +369,12 @@ def shutdown_app(hotkey_listener, state_manager, logger: logging.Logger):
     except Exception as ex:
         logger.error(f"Error stopping hotkey listener: {ex}")
 
-    if state_manager:
-        state_manager.shutdown()
+    try:
+        if state_manager:
+            state_manager.shutdown()
+    finally:
+        if bridge_manager:
+            bridge_manager.stop(close=True)
 
 def main():
     # Under pythonw.exe (windowless launch — autostart shortcuts, the pyapp .exe
@@ -544,6 +580,7 @@ def main():
     shutdown_event = threading.Event()
     setup_signal_handlers(shutdown_event)
     
+    bridge_manager = None
     hotkey_listener = None
     state_manager = None
     logger = None
@@ -578,6 +615,7 @@ def main():
         log_config = config_manager.get_logging_config()
         log_transcriptions = log_config.get('log_transcriptions', False)
 
+        bridge_manager = prepare_remote_runtime(config_manager, streaming_config, start=False)
         whisper_config = run_gpu_onboarding(config_manager, whisper_config)
 
         from .model_registry import ModelRegistry
@@ -610,7 +648,7 @@ def main():
             terminal_title=terminal_title
         )
         audio_recorder = setup_audio_recorder(audio_config, state_manager, vad_manager, streaming_manager)
-        system_tray = setup_system_tray(tray_config, config_manager, state_manager, model_registry, console_config)
+        system_tray = setup_system_tray(tray_config, config_manager, state_manager, model_registry, console_config, bridge_manager)
         state_manager.attach_components(audio_recorder, system_tray)
         
         try:
@@ -702,7 +740,7 @@ def main():
         print(f"Error occurred: {e}")
         
     finally:
-        shutdown_app(hotkey_listener, state_manager, logger)
+        shutdown_app(hotkey_listener, state_manager, logger, bridge_manager)
         cleanup_pid_file(instance_name)
 
 if __name__ == "__main__":

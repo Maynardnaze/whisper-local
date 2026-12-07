@@ -103,6 +103,7 @@ def run_settings_window():
     _TAB_COUNTER['n'] = 0
 
     _build_general_tab(nb, cm, vars_, row_index)
+    _build_processing_tab(nb, cm, vars_, row_index)
     _build_audio_tab(nb, cm, vars_, row_index)
     _build_hotkeys_tab(nb, cm, vars_, row_index)
     _build_postprocess_tab(nb, cm, vars_, row_index)
@@ -114,7 +115,11 @@ def run_settings_window():
     bottom.pack(fill='x', padx=8, pady=8)
 
     def save():
-        _save_all(cm, vars_)
+        try:
+            _save_all(cm, vars_)
+        except ValueError as exc:
+            messagebox.showerror("Invalid settings", str(exc), parent=root)
+            return
         messagebox.showinfo(
             "Saved",
             "Settings saved.\n\n"
@@ -474,6 +479,80 @@ def _build_general_tab(nb, cm, vars_, row_index):
          note='Used to estimate the time dictation saves you.')
 
 
+def _build_processing_tab(nb, cm, vars_, row_index):
+    """Secrets start blank and never enter ConfigManager or the YAML save path."""
+    import tkinter as tk
+    import queue
+    import threading
+    from .bridge_manager import probe_connection
+    tab = _frame(nb, 'Processing / Bridge', row_index)
+    cfg = cm.config
+    fields = [
+        ('whisper.backend', 'Processing backend', 'faster_whisper', ['faster_whisper', 'whisper_cpp', 'openai_remote']),
+        ('whisper.base_url', 'Remote API base URL', 'http://127.0.0.1:8178', None),
+        ('whisper.model', 'Model (local or remote)', 'base', None),
+        ('whisper.timeout', 'Remote timeout (s)', 120, None),
+        ('bridge.port', 'Localhost bridge port', 8178, None),
+        ('bridge.upstream_url', 'Upstream server URL', 'https://whisper.example.com', None),
+        ('bridge.timeout', 'Upstream timeout (s)', 30, None),
+    ]
+    for path, label, default, choices in fields:
+        section, key = path.split('.')
+        var = vars_.get(path)
+        if var is None:
+            var = tk.StringVar(master=nb, value=str(_v(cfg, section, key, default=default)))
+        vars_[path] = var
+        _row(tab, path, label, lambda p, v=var, choices=choices: _combo(p, v, choices) if choices else _entry(p, v), row_index)
+    var = tk.BooleanVar(master=nb, value=bool(_v(cfg, 'bridge', 'enabled', default=False)))
+    vars_['bridge.enabled'] = var
+    _check(tab, 'bridge.enabled', 'Manage bridge automatically (remote mode only)', var, row_index)
+    _footnote(tab, 'Language is in General. Remote supports transcription only. Streaming is disabled in remote mode. '
+                   'Audio and prompts leave this PC. Managed bridge base URL must match the localhost port. '
+                   'Bridge controls are in the running app tray; settings does not own that child.')
+    for key, label in [('client_id', 'CF Access client ID'), ('client_secret', 'CF Access secret')]:
+        var = tk.StringVar(master=nb, value='')
+        vars_['_credential.' + key] = var
+        def secret_entry(parent, v=var):
+            entry = _entry(parent, v)
+            entry.configure(show='*')
+            return entry
+        _row(tab, '_credential.' + key, label, secret_entry, row_index)
+    _footnote(tab, 'Blank means unchanged. Saved credentials are never displayed. Save secure stores only in '
+                   'Windows Credential Manager, not YAML. Restart your owned bridge after saving credentials.')
+    status = tk.StringVar(master=nb, value='Unknown/checking — Test connection checks the saved/entered remote base URL')
+    tk.Label(tab['inner'], textvariable=status, wraplength=520, bg=BG, fg=FG).pack(fill='x')
+    results = queue.Queue()
+    def poll():
+        # Scheduled exclusively on Tk's thread. Workers never touch Tk, including after().
+        try:
+            while True:
+                status.set(results.get_nowait())
+        except queue.Empty:
+            pass
+        nb.after(100, poll)
+    def test_connection():
+        try:
+            _validate_remote_edits(cm, vars_)
+            url = vars_['whisper.base_url'].get()
+        except ValueError as exc:
+            status.set(str(exc))
+            return
+        status.set('Unknown/checking…')
+        threading.Thread(target=lambda: results.put(probe_connection(url).message), daemon=True).start()
+    def save_secure():
+        try:
+            save_bridge_credentials(vars_['_credential.client_id'].get(), vars_['_credential.client_secret'].get())
+        except Exception:
+            status.set('Secure save failed: secure storage unavailable or credentials invalid; no plaintext was written')
+            return
+        vars_['_credential.client_id'].set('')
+        vars_['_credential.client_secret'].set('')
+        status.set('Credentials saved securely (blank fields unchanged). Restart owned bridge to apply.')
+    tk.Button(tab['inner'], text='Save secure credentials', command=save_secure).pack()
+    tk.Button(tab['inner'], text='Test connection', command=test_connection).pack()
+    nb.after(100, poll)
+
+
 def _build_audio_tab(nb, cm, vars_, row_index):
     import tkinter as tk
     tab = _frame(nb, 'Audio', row_index)
@@ -652,10 +731,49 @@ def _build_postprocess_tab(nb, cm, vars_, row_index):
 # Two-level paths (e.g. "whisper.model") become direct update_user_setting calls.
 # Three-level paths (e.g. "postprocess.ollama.enabled") get batched per parent
 # so we issue a single update per nested dict, preserving sibling keys.
+def save_bridge_credentials(client_id, client_secret, store=None):
+    from .bridge_credentials import CredentialStore
+    (store or CredentialStore()).save(client_id, client_secret)
+
+
+def _validate_remote_edits(cm, vars_):
+    from copy import deepcopy
+    from .bridge_manager import BridgeOptions
+    from urllib.parse import urlsplit
+    import math
+    cfg = deepcopy(cm.config)
+    for path, var in vars_.items():
+        parts = path.split('.')
+        if len(parts) == 2 and parts[0] in ('whisper', 'bridge'):
+            cfg.setdefault(parts[0], {})[parts[1]] = _coerce(var, var.get(), path)
+    if cfg.get('whisper', {}).get('backend') != 'openai_remote':
+        # Local settings remain independent, but reject invalid edited bridge fields.
+        if any(k.startswith('bridge.') for k in vars_):
+            BridgeOptions.from_config(cfg.get('bridge') or {})
+        return
+    whisper = cfg['whisper']
+    options = BridgeOptions.from_config(cfg.get('bridge') or {})
+    try:
+        timeout = float(whisper.get('timeout', 120))
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError()
+        parsed = urlsplit(whisper.get('base_url', 'http://127.0.0.1:8178'))
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError()
+        if cfg.get('bridge', {}).get('enabled'):
+            if parsed.scheme != 'http' or parsed.hostname != '127.0.0.1' or parsed.port != options.port or parsed.path not in ('', '/', '/v1', '/v1/'):
+                raise ValueError()
+    except (TypeError, ValueError):
+        raise ValueError('Remote URL/timeout invalid. Managed bridge requires http://127.0.0.1:<bridge port> (optional /v1).') from None
+
+
 def _save_all(cm, vars_):
+    _validate_remote_edits(cm, vars_)
     pending_nested = {}
 
     for path, var in vars_.items():
+        if path.startswith('_credential.'):
+            continue
         raw = var.get()
         value = _coerce(var, raw, path)
         parts = path.split('.')
@@ -685,6 +803,7 @@ def _save_all(cm, vars_):
 # ollama model/endpoint) aren't silently turned into numbers when they happen to
 # look numeric — e.g. initial_prompt "2024" must stay the string "2024".
 _NUMERIC_PATHS = {
+    'bridge.port', 'bridge.timeout', 'whisper.timeout',
     'whisper.beam_size',
     'audio.max_duration',
     'audio.noise_suppression.strength',

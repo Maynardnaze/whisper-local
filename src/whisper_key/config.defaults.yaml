@@ -8,6 +8,13 @@
 # Windows: %APPDATA%\whisperkey\user_settings.yaml
 # macOS: ~/.whisperkey/user_settings.yaml
 
+# Bundled child process; credentials belong in Windows Credential Manager, NEVER YAML.
+bridge:
+    enabled: false
+    port: 8178
+    upstream_url: https://whisper.example.com
+    timeout: 30
+
 whisper: # Whisper AI Model Settings
     # Backend engine
     # - faster_whisper (default): CTranslate2-based, GPU-friendly, mature

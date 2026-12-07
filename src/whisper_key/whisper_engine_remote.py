@@ -87,6 +87,14 @@ class WhisperEngineRemote:
                 self.logger.info('Transcribed text: %r', text)
             return text or None
         except Exception as exc:
-            self.last_error = str(exc) or type(exc).__name__
+            from urllib.error import HTTPError
+            if self.task != 'transcribe':
+                self.last_error = 'Remote bridge supports transcribe only; translation is unavailable'
+            elif isinstance(exc, TimeoutError):
+                self.last_error = 'Remote connection timed out'
+            elif isinstance(exc, HTTPError):
+                self.last_error = f'Remote service returned HTTP {exc.code}'
+            else:
+                self.last_error = 'Remote service unavailable or invalid response'
             self.logger.error('Remote transcription failed: %s', self.last_error)
             return None
